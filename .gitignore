@@ -1,0 +1,4 @@
+# Local builds (the tools write here when run from this folder)
+build/
+src/
+tools/__pycache__/

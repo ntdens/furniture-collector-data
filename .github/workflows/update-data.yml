@@ -1,0 +1,45 @@
+name: Update furniture data
+
+# Every Tuesday: rebuild Furniture Collector's data from the RuneScape Wiki, with the game cache
+# snapshot (snapshot/game_cache.json.gz) standing in for the game's cache, and publish for each
+# released version in bases/ its update (updates/). Also runs from the Actions tab, and at once
+# when a new snapshot, base or tools are pushed.
+on:
+  schedule:
+    - cron: "47 6 * * 2"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["snapshot/**", "bases/**", "tools/**"]
+
+permissions:
+  contents: write
+
+concurrency: update-data
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the data from the wiki
+        run: >
+          python tools/build_data.py --snapshot snapshot/game_cache.json.gz
+          --out "$RUNNER_TEMP/furniture_data.lua" --json-out "$RUNNER_TEMP/current.json"
+      - name: Work out each version's update
+        run: python tools/build_updates.py "$RUNNER_TEMP/current.json" bases updates
+      - name: Publish
+        run: |
+          if [ -z "$(git status --porcelain -- updates)" ]; then
+            echo "Nothing changed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates
+          git commit -m "Data update $(date -u +%Y-%m-%d)"
+          git push
